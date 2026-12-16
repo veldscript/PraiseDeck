@@ -2,7 +2,7 @@ import https from 'node:https';
 import { app } from 'electron';
 
 /** Public GitHub repo that hosts released installers. Override with PRAISEDECK_RELEASES_REPO. */
-export const RELEASES_REPO = process.env['PRAISEDECK_RELEASES_REPO'] ?? 'ArmantG/PraiseDeck';
+export const RELEASES_REPO = process.env['PRAISEDECK_RELEASES_REPO'] ?? 'veldscript/PraiseDeck';
 
 export type ProjectLinkTarget = 'sponsor' | 'paystack' | 'repository';
 

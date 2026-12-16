@@ -179,7 +179,7 @@
 	);
 	const projectedSlide = $derived(
 		outputStore.state.mode === 'freeze'
-			? outputStore.state.frozenSlide
+			? (outputStore.state.frozenSlide ?? outputStore.state.currentSlide)
 			: outputStore.state.currentSlide
 	);
 	const liveItem = $derived(serviceStore.liveItem);
@@ -437,7 +437,7 @@
 
 	async function handleAddSong(song: Song) {
 		await addLibraryItem(
-			() => serviceStore.addSongToService(song, insertionOrder),
+			() => serviceStore.addSongToService(song, { sequenceOrder: insertionOrder }),
 			'Could not add that song to the service.'
 		);
 	}
@@ -603,11 +603,10 @@
 	}
 
 	const liveTitle = $derived(liveItem?.snapshot_title ?? liveItem?.song?.title ?? '');
-	const outputTarget = $derived(
-		outputStore.state.actualDisplayLabel ??
-			outputStore.state.targetDisplayLabel ??
-			'No display selected'
+	const displayLabel = $derived(
+		outputStore.state.actualDisplayLabel ?? outputStore.state.targetDisplayLabel
 	);
+	const outputTarget = $derived(displayLabel ?? 'No display selected');
 	const mediaPlayback = $derived(outputStore.state.mediaPlayback);
 	const hasLiveMedia = $derived(liveItem?.item_type === 'video' || liveItem?.item_type === 'audio');
 	const mediaDuration = $derived(mediaPlayback?.duration ?? 0);
@@ -615,12 +614,18 @@
 	const canSeekMedia = $derived(mediaDuration > 0);
 	const liveSlideCount = $derived(serviceStore.liveSlides.length);
 	const liveSlidePosition = $derived(liveItem ? serviceStore.liveSlideIndex + 1 : 0);
+	const previewMode = $derived(
+		outputStore.state.liveWindowOpen ? outputStore.state.mode : 'closed'
+	);
+	const cueIsLive = $derived(
+		previewMode === 'live' && !!projectedSlide && !serviceStore.rehearsing
+	);
 	const nextTitle = $derived(
 		serviceStore.nextSlide?.title || serviceStore.nextSlide?.body || 'No next slide'
 	);
 	const outputConfidence = $derived(
 		outputStore.state.liveWindowOpen
-			? `${outputStore.state.mode.toUpperCase()} · ${outputTarget}`
+			? `${previewMode === 'test-pattern' ? 'TEST' : previewMode.toUpperCase()} · ${outputTarget}`
 			: 'OUTPUT CLOSED'
 	);
 	const mediaStatus = $derived(
@@ -808,10 +813,10 @@
 				</span>
 				<strong
 					class="runner-output-mode flex items-center gap-1.5 truncate"
-					data-mode={outputStore.state.liveWindowOpen ? outputStore.state.mode : 'closed'}
+					data-mode={previewMode}
 					title={outputConfidence}
 				>
-					{#if outputStore.state.liveWindowOpen && outputStore.state.mode === 'live'}
+					{#if previewMode === 'live'}
 						<span class="ds-live-dot is-pulsing" aria-hidden="true"></span>
 					{/if}
 					<span class="truncate">{outputConfidence}</span>
@@ -819,15 +824,15 @@
 			</div>
 			<div class="min-w-0">
 				<span class="block text-xs font-semibold tracking-wide text-ink-muted uppercase">
-					Live slide
+					{cueIsLive ? 'Live slide' : 'Cue slide'}
 				</span>
 				<strong class="text-ink tabular-nums">
-					{liveItem ? `${liveSlidePosition} / ${liveSlideCount || 1}` : 'Nothing live'}
+					{liveItem ? `${liveSlidePosition} / ${liveSlideCount || 1}` : 'None'}
 				</strong>
 			</div>
 			<div class="min-w-0">
 				<span class="block text-xs font-semibold tracking-wide text-ink-muted uppercase">
-					Live item
+					{cueIsLive ? 'Live item' : 'Current cue'}
 				</span>
 				<strong class="block truncate text-ink">{liveTitle || 'None'}</strong>
 			</div>
@@ -864,7 +869,7 @@
 							{item}
 							index={i}
 							isSelected={serviceStore.selectedItemId === item.id}
-							isLive={serviceStore.liveItemId === item.id}
+							isLive={cueIsLive && serviceStore.liveItemId === item.id}
 							onclick={() => selectItem(item.id)}
 						/>
 					{:else}
@@ -878,8 +883,17 @@
 						aria-label="Presentation previews"
 					>
 						<div>
-							<PreviewFrame slide={projectedSlide} variant="live" mode={outputStore.state.mode} />
-							<p class="mt-1 truncate text-label text-ink-muted">{liveTitle || 'Nothing live'}</p>
+							<PreviewFrame
+								slide={projectedSlide}
+								variant="live"
+								mode={previewMode}
+								{displayLabel}
+							/>
+							{#if previewMode === 'live' || previewMode === 'freeze'}
+								<p class="mt-1 truncate text-label text-ink-muted">
+									{projectedSlide?.title || 'Nothing live'}
+								</p>
+							{/if}
 						</div>
 						<div>
 							<PreviewFrame slide={serviceStore.nextSlide} variant="next" />
@@ -1138,7 +1152,7 @@
 
 			<!-- Center: Selected item + slides + preview -->
 			{#if !showPresenterNotes}
-				<div class="flex flex-col gap-4 overflow-y-auto p-4">
+				<div class="runner-selection flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
 					{#if editingSlide}
 						{#key `${editingSlide.itemId}:${editingSlide.index}`}
 							<ServiceSlideEditor
@@ -1218,14 +1232,15 @@
 						{/if}
 
 						<!-- Slide tiles -->
-						<div class="flex gap-2 overflow-x-auto pb-1">
+						<div class="flex shrink-0 gap-2 overflow-x-auto pb-1">
 							{#each selectedSlides as slide, i (i)}
 								<div class="shrink-0" style="width: 124px;">
 									<SlideTile
 										{slide}
 										index={i}
 										isSelected={serviceStore.selectedSlideIndex === i}
-										isLive={serviceStore.liveItemId === serviceStore.selectedItemId &&
+										isLive={cueIsLive &&
+											serviceStore.liveItemId === serviceStore.selectedItemId &&
 											serviceStore.liveSlideIndex === i}
 										onclick={() => selectSlide(i)}
 									/>
@@ -1233,7 +1248,7 @@
 							{/each}
 						</div>
 
-						<div class="min-h-0 flex-1">
+						<div class="selected-preview">
 							<PreviewFrame slide={serviceStore.currentSelectedSlide} variant="selected" />
 						</div>
 					{:else}
@@ -1280,7 +1295,7 @@
 					class="runner-output-previews flex flex-col gap-4 overflow-y-auto border-l border-border bg-surface p-3"
 				>
 					<div>
-						<PreviewFrame slide={projectedSlide} variant="live" mode={outputStore.state.mode} />
+						<PreviewFrame slide={projectedSlide} variant="live" mode={previewMode} {displayLabel} />
 					</div>
 					<div>
 						<PreviewFrame slide={serviceStore.nextSlide} variant="next" />
@@ -1421,6 +1436,18 @@
 
 	.runner-workspace {
 		grid-template-columns: var(--service-pane-width) minmax(0, 1fr) 300px;
+		grid-template-rows: minmax(0, 1fr);
+	}
+
+	.selected-preview {
+		container-type: size;
+		flex: 1;
+		min-height: 180px;
+	}
+
+	.selected-preview > :global(div) {
+		width: min(100%, calc((100cqh - 24px) * 16 / 9));
+		margin-inline: auto;
 	}
 
 	.runner-workspace > * {
@@ -1473,24 +1500,18 @@
 	}
 
 	@media (max-width: 1200px) {
-		.runner-workspace {
-			grid-template-columns: minmax(180px, 30%) minmax(0, 1fr);
-			overflow-y: auto;
-			align-content: start;
+		.runner-workspace:not(.runner-notes-open) {
+			grid-template-columns: 232px minmax(0, 1fr) clamp(200px, 22vw, 264px);
 		}
 
-		.runner-workspace > :first-child,
-		.runner-workspace > :nth-child(2) {
-			min-height: 360px;
-			max-height: 70vh;
-			overflow-y: auto;
-		}
-
+		.runner-selection,
 		.runner-output-previews {
-			grid-column: 1 / -1;
-			display: grid;
+			gap: 10px;
+			padding: 10px;
+		}
+
+		.runner-workspace .runner-service-actions {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
-			border-top: 1px solid var(--color-border);
 		}
 
 		.runner-pane-resizer {
@@ -1620,6 +1641,9 @@
 	}
 
 	@media (max-height: 720px) {
+		.selected-preview {
+			min-height: 145px;
+		}
 		.runner-status-grid.runner-status-compact {
 			display: none;
 		}

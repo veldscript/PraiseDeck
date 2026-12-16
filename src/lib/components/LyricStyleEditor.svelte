@@ -59,6 +59,13 @@
 		lyricThemes.find((theme) => theme.id === selectedThemeId) ?? lyricThemes[0] ?? null
 	);
 	const previewTheme = $derived(buildThemePreview(selectedTheme, draft));
+	const styleChanged = $derived(
+		JSON.stringify(draft) !== JSON.stringify(draftFromTheme(selectedTheme))
+	);
+
+	export function savedThemeId() {
+		return isSaving || styleChanged ? null : selectedTheme?.id;
+	}
 	const selectedPaddingKnown = $derived(
 		PADDING_OPTIONS.some((option) => option.value === draft.padding)
 	);
@@ -89,6 +96,7 @@
 
 	function buildThemePreview(theme: Theme | null, values: LyricThemeDraft): Theme {
 		return {
+			...theme,
 			id: theme?.id ?? 'lyrics-preview-theme',
 			name: theme?.name ?? 'Lyrics style',
 			type: 'lyrics',
@@ -179,7 +187,9 @@
 					Lyric style
 				</h4>
 				<p class="mt-1 text-label text-ink-muted">
-					Controls song lyric slides in preview and live output.
+					{styleChanged
+						? 'Preview only. Save this style before adding the song.'
+						: 'Used when you add this song to the service.'}
 				</p>
 			</div>
 			<Button variant="primary" size="sm" onclick={saveLyricStyle} disabled={isSaving}>

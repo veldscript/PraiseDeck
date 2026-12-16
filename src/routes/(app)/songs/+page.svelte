@@ -32,6 +32,8 @@
 	let sections = $state<EditableSection[]>([]);
 	let selectedSectionIndex = $state(0);
 	let splitMode = $state<SplitMode>('auto');
+	let styleEditor: ReturnType<typeof LyricStyleEditor>;
+	let previewIndex = $state(0);
 	let isBusy = $state(false);
 	let pendingDeleteSongId = $state<string | null>(null);
 	let pendingDiscardAction = $state<{ label: string; run: () => void | Promise<void> } | null>(
@@ -163,6 +165,8 @@
 	}
 
 	function applyNewSong() {
+		splitMode = 'auto';
+		previewIndex = 0;
 		message = '';
 		error = '';
 		pendingDeleteSongId = null;
@@ -191,6 +195,8 @@
 	}
 
 	function applyLoadSong(song: Song) {
+		if (song.id !== editingSong?.id) splitMode = 'auto';
+		previewIndex = 0;
 		message = '';
 		error = '';
 		pendingDeleteSongId = null;
@@ -364,10 +370,19 @@
 
 	async function handleAddToService() {
 		if (!editingSong || !serviceStore.currentService || isBusy) return;
+		if (hasUnsavedChanges) {
+			error = 'Save the song before adding it to the service.';
+			return;
+		}
+		const themeId = styleEditor.savedThemeId();
+		if (!themeId) {
+			error = 'Save the lyric style before adding this song to the service.';
+			return;
+		}
 		isBusy = true;
 		error = '';
 		try {
-			await serviceStore.addSongToService(editingSong);
+			await serviceStore.addSongToService(editingSong, { splitMode, themeId });
 			message = `Added ${editingSong.title} to the current service.`;
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not add song to service.';
@@ -609,7 +624,10 @@
 								i
 									? 'border-primary bg-primary-soft text-ink'
 									: 'border-border bg-surface-raised text-ink-muted hover:text-ink'}"
-								onclick={() => (selectedSectionIndex = i)}
+								onclick={() => {
+									selectedSectionIndex = i;
+									previewIndex = 0;
+								}}
 							>
 								<span class="text-label tabular-nums opacity-65">{i + 1}</span>
 								{section.section_label || section.section_type}
@@ -693,17 +711,43 @@
 			class="flex min-h-0 min-w-0 flex-col border-l border-border bg-surface"
 		>
 			<h3 class="sr-only">Lyric slides</h3>
-			<LyricStyleEditor>
+			<LyricStyleEditor bind:this={styleEditor}>
 				{#snippet panel(theme, styleControls)}
 					{@const previewSlides = buildPreviewSlides(theme)}
+					{@const current = Math.min(previewIndex, Math.max(0, previewSlides.length - 1))}
 					<div class="shrink-0 border-b border-border p-3">
-						<h4 class="mb-2 text-label font-semibold text-ink-muted uppercase">Slide preview</h4>
-						<PreviewFrame slide={previewSlides[0] ?? null} showTextFit />
+						<div class="mb-2 flex items-center justify-between gap-2">
+							<h4 class="text-label font-semibold text-ink-muted uppercase">Slide preview</h4>
+							{#if previewSlides.length > 1}
+								<div class="flex items-center gap-2 text-label tabular-nums">
+									<button
+										class="ds-btn-neutral ds-btn-sm"
+										aria-label="Previous preview slide"
+										disabled={current === 0}
+										onclick={() => (previewIndex = current - 1)}
+									>
+										<Icon name="arrow-left" size={14} />
+									</button>
+									{current + 1} / {previewSlides.length}
+									<button
+										class="ds-btn-neutral ds-btn-sm"
+										aria-label="Next preview slide"
+										disabled={current === previewSlides.length - 1}
+										onclick={() => (previewIndex = current + 1)}
+									>
+										<Icon name="arrow-right" size={14} />
+									</button>
+								</div>
+							{/if}
+						</div>
+						<PreviewFrame slide={previewSlides[current] ?? null} showTextFit />
 					</div>
 
 					<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
 						<div>
-							<h4 class="mb-2 text-label font-semibold text-ink-muted uppercase">Line split</h4>
+							<h4 class="mb-2 text-label font-semibold text-ink-muted uppercase">
+								Line split for this service
+							</h4>
 							<div class="flex flex-wrap gap-2">
 								{#each ['auto', '2', '4'] as mode (mode)}
 									<button
@@ -715,6 +759,7 @@
 											? 'border-primary bg-primary-soft'
 											: 'border-border bg-surface-raised text-ink-muted'}"
 										onclick={() => {
+											previewIndex = 0;
 											splitMode = mode === 'auto' ? 'auto' : (parseInt(mode) as SplitMode);
 										}}
 									>
@@ -732,7 +777,14 @@
 							</h4>
 							<div class="flex flex-col gap-2">
 								{#each previewSlides as slide, i (`${slide.sectionLabel ?? 'slide'}-${i}`)}
-									<div class="rounded-md border border-border bg-surface-raised p-2">
+									<button
+										type="button"
+										aria-pressed={i === current}
+										onclick={() => (previewIndex = i)}
+										class="rounded-md border p-2 text-left {i === current
+											? 'border-primary bg-primary-soft'
+											: 'border-border bg-surface-raised hover:border-ink-muted'}"
+									>
 										<div class="mb-1 flex items-center justify-between">
 											<span class="text-label text-ink-muted tabular-nums">{i + 1}</span>
 											{#if slide.sectionLabel}
@@ -740,7 +792,7 @@
 											{/if}
 										</div>
 										<p class="line-clamp-2 text-label text-ink">{slide.body}</p>
-									</div>
+									</button>
 								{/each}
 							</div>
 						</div>

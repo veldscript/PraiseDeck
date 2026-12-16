@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { getAbortSignal, onMount } from 'svelte';
-	import BrandMark from '#lib/components/BrandMark.svelte';
+	import OutputCard from '#lib/components/OutputCard.svelte';
 	import OutputStage from '#lib/components/OutputStage.svelte';
 	import SlideOutputContent from '#lib/components/SlideOutputContent.svelte';
 	import { tryElectron } from '#lib/electron.ts';
@@ -107,8 +107,6 @@
 			: outputState.currentSlide
 	);
 	const isBlank = $derived(outputState.mode === 'blank' || outputState.mode === 'hidden');
-	const isLogo = $derived(outputState.mode === 'logo');
-	const isTest = $derived(outputState.mode === 'test-pattern');
 	const isLive = $derived(
 		(outputState.mode === 'live' || outputState.mode === 'freeze') && slide !== null
 	);
@@ -387,41 +385,15 @@
 		{/key}
 	{:else}
 		<div class="live-stage">
-			{#if isTest}
-				<!-- Test pattern -->
-				<div
-					class="test-pattern"
-					style="width: 100%; height: 100%; display: grid; grid-template-rows: 1fr 1fr 1fr 1fr;"
-				>
-					<div style="background: #ff0000;"></div>
-					<div style="background: #00ff00;"></div>
-					<div style="background: #0000ff;"></div>
-					<div style="background: #ffffff; display: grid; place-items: center;">
-						<span
-							style="color: #000; font-size: 2rem; font-weight: 700; font-family: Inter, sans-serif;"
-						>
-							TEST OUTPUT{#if outputState.targetDisplayLabel}
-								— {outputState.targetDisplayLabel}{/if}
-						</span>
-					</div>
-				</div>
-			{:else if isLogo}
-				<div class="logo-output">
-					<BrandMark size="xl" label="PraiseDeck" />
-					<div class="logo-wordmark">PraiseDeck</div>
-				</div>
+			{#if outputState.mode === 'test-pattern' || outputState.mode === 'logo'}
+				<OutputCard
+					mode={outputState.mode}
+					displayLabel={outputState.actualDisplayLabel ?? outputState.targetDisplayLabel}
+				/>
 			{:else if isBlank}
 				<div aria-hidden="true" style="width: 100%; height: 100%; background: #000;"></div>
 			{:else if isLive && slide}
-				{#if slide.type === 'text'}
-					<OutputStage>
-						<SlideOutputContent {slide} />
-					</OutputStage>
-				{:else if slide.type === 'bible'}
-					<OutputStage>
-						<SlideOutputContent {slide} />
-					</OutputStage>
-				{:else if slide.type === 'image' && slide.filePath}
+				{#if slide.type === 'text' || slide.type === 'bible' || (slide.type === 'image' && slide.filePath)}
 					<OutputStage>
 						<SlideOutputContent {slide} />
 					</OutputStage>
@@ -498,29 +470,6 @@
 		overflow: hidden;
 		background: #000;
 		container-type: size;
-	}
-	.test-pattern {
-		animation: none;
-	}
-	.logo-output {
-		width: 100%;
-		height: 100%;
-		display: grid;
-		place-items: center;
-		align-content: center;
-		gap: clamp(20px, 4cqh, 48px);
-		background: #121015;
-	}
-	.logo-output :global(.pd-brand-mark) {
-		width: clamp(132px, 15cqw, 240px);
-		height: auto;
-	}
-	.logo-wordmark {
-		color: #f8f5f1;
-		font-size: clamp(2.4rem, 6cqw, 6.5rem);
-		font-weight: 800;
-		line-height: 1;
-		letter-spacing: 0;
 	}
 	.video-output {
 		position: relative;

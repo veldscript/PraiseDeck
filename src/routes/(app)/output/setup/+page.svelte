@@ -108,10 +108,9 @@
 
 	const statusMode = $derived(outputStore.state.liveWindowOpen ? outputStore.state.mode : 'hidden');
 	const isTestPattern = $derived(statusMode === 'test-pattern');
-	const selectedDisplay = $derived(displays.find((display) => display.id === selectedDisplayId));
 	const projectedSlide = $derived(
 		outputStore.state.mode === 'freeze'
-			? outputStore.state.frozenSlide
+			? (outputStore.state.frozenSlide ?? outputStore.state.currentSlide)
 			: outputStore.state.currentSlide
 	);
 	const hasMismatch = $derived(
@@ -130,7 +129,7 @@
 		<div>
 			<h2 class="text-headline font-bold text-ink">Output setup</h2>
 			<p class="mt-0.5 text-body text-ink-muted">
-				Assign the projector display, verify physical routing, and test live output before service.
+				Choose a display and check what the audience sees.
 			</p>
 		</div>
 		<Button variant="neutral" onclick={refreshDisplays} disabled={isBusy}>
@@ -139,8 +138,8 @@
 		</Button>
 	</div>
 
-	<div class="flex-1 overflow-auto p-6">
-		<div class="mx-auto max-w-4xl space-y-5">
+	<div class="flex-1 overflow-auto p-4">
+		<div class="mx-auto max-w-6xl space-y-4">
 			{#if outputStore.state.displayDisconnected}
 				<div class="ds-confirm-bar" role="alert">
 					<div class="flex items-start gap-2.5">
@@ -177,54 +176,32 @@
 			{/if}
 
 			<!-- Live output window telemetry -->
-			<section class="ds-card p-4">
-				<div class="mb-3 flex items-center justify-between gap-2">
-					<h3 class="text-title font-semibold text-ink">Live output window</h3>
+			<section class="ds-card flex flex-wrap items-center gap-x-6 gap-y-3 p-4">
+				<div class="flex flex-wrap items-center gap-2">
+					<h3 class="text-title font-semibold text-ink">Live output</h3>
 					{#if outputStore.state.liveWindowOpen}
+						<StatusBadge mode={statusMode} />
 						<span class="ds-pill">
 							{outputStore.state.isFullscreen ? 'Fullscreen' : 'Windowed'}
 						</span>
+					{:else}
+						<span class="ds-pill tone-danger">Closed</span>
 					{/if}
 				</div>
-				<div class="grid gap-3 sm:grid-cols-3">
-					<div class="rounded-md border border-border bg-bg p-3">
-						<span class="text-xs font-semibold tracking-wide text-ink-muted uppercase">Status</span>
-						<div class="mt-1.5 flex items-center gap-2">
-							{#if outputStore.state.liveWindowOpen}
-								<StatusBadge mode={statusMode} />
-							{:else}
-								<span class="ds-output-status is-error">
-									<b>Closed</b>
-								</span>
-							{/if}
-						</div>
-					</div>
-					<div class="rounded-md border border-border bg-bg p-3">
-						<span class="text-xs font-semibold tracking-wide text-ink-muted uppercase">
-							Target destination
-						</span>
-						<p class="mt-1.5 text-body font-semibold text-ink">
-							{outputStore.state.targetDisplayLabel ?? 'Not selected'}
-						</p>
-					</div>
-					<div class="rounded-md border border-border bg-bg p-3">
-						<span class="text-xs font-semibold tracking-wide text-ink-muted uppercase">
-							Actual window location
-						</span>
-						<p class="mt-1.5 text-body font-semibold text-ink">
-							{#if outputStore.state.liveWindowOpen}
-								{outputStore.state.actualDisplayLabel ?? 'Determining display…'}
-							{:else}
-								Window closed
-							{/if}
-						</p>
-					</div>
-				</div>
-
-				{#if !outputStore.state.liveWindowOpen}
-					<div class="ds-confirm-bar mt-4">
-						<p class="text-body font-medium text-ink">No output window is open.</p>
-						<Button variant="danger" onclick={handleOpenOutput} disabled={isBusy}>
+				<p class="text-body text-ink-muted">
+					Target: <strong class="text-ink">
+						{outputStore.state.targetDisplayLabel ?? 'Not set'}
+					</strong>
+				</p>
+				{#if outputStore.state.liveWindowOpen}
+					<p class="text-body text-ink-muted">
+						Showing on: <strong class="text-ink">
+							{outputStore.state.actualDisplayLabel ?? 'Determining display…'}
+						</strong>
+					</p>
+				{:else}
+					<div class="ml-auto">
+						<Button variant="neutral" onclick={handleOpenOutput} disabled={isBusy}>
 							<Icon name="monitor" size={15} />
 							<span>Open live window</span>
 						</Button>
@@ -232,81 +209,89 @@
 				{/if}
 			</section>
 
-			<!-- Available displays -->
-			<section class="ds-card p-4">
-				<div class="mb-3">
-					<h3 class="text-title font-semibold text-ink">Available displays</h3>
-					<p class="text-label text-ink-muted">
-						Choose your target projector, then press Open on selected display.
-					</p>
-				</div>
-
-				<DisplayPicker
-					{displays}
-					selectedId={selectedDisplayId}
-					actualId={outputStore.state.actualDisplayId}
-					onSelect={handleSelectDisplay}
-				/>
-
-				{#if displays.length < 2}
-					<div class="mt-3 rounded-md border border-ready/35 bg-ready-soft p-3">
-						<p class="text-body text-ink">
-							Only one display detected. For separate operator and live output, set your computer to
-							extended display mode.
-						</p>
+			<div class="setup-grid">
+				<section class="ds-card p-4">
+					<div class="mb-3">
+						<h3 class="text-title font-semibold text-ink">Available displays</h3>
 					</div>
-				{/if}
-				{#if selectedDisplay}
-					<p class="mt-3 text-label text-ink-muted">
-						Selected: {selectedDisplay.isPrimary ? 'Operator screen' : 'Projector screen'} ·
-						{selectedDisplay.label} ({selectedDisplay.bounds.width} × {selectedDisplay.bounds
-							.height})
-					</p>
-				{/if}
-			</section>
 
-			<!-- Actions -->
-			<section class="ds-card p-4">
-				<h3 class="mb-3 text-title font-semibold text-ink">Output actions</h3>
-				<div class="flex flex-wrap gap-2.5">
-					<Button
-						variant="primary"
-						onclick={handleMoveOutput}
-						disabled={selectedDisplayId === null || isBusy}
-					>
-						<Icon name="monitor" size={15} />
-						<span>Open on selected display</span>
-					</Button>
-					<Button
-						variant="neutral"
-						onclick={handleFullscreen}
-						disabled={!outputStore.state.liveWindowOpen || isBusy}
-					>
-						<Icon name={outputStore.state.isFullscreen ? 'minimize' : 'maximize'} size={15} />
-						<span>{outputStore.state.isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
-					</Button>
-					<Button
-						variant={isTestPattern ? 'primary' : 'neutral'}
-						pressed={isTestPattern}
-						onclick={handleTestPattern}
-						disabled={!outputStore.state.liveWindowOpen || isBusy}
-					>
-						<Icon name="sliders" size={15} />
-						<span>{isTestPattern ? 'Stop test pattern' : 'Test pattern'}</span>
-					</Button>
-				</div>
-			</section>
+					<DisplayPicker
+						{displays}
+						selectedId={selectedDisplayId}
+						actualId={outputStore.state.actualDisplayId}
+						onSelect={handleSelectDisplay}
+					/>
 
-			<!-- Preview -->
-			<section class="ds-card p-4">
-				<h3 class="mb-3 text-title font-semibold text-ink">Output preview</h3>
-				<PreviewFrame
-					slide={projectedSlide}
-					variant={outputStore.state.liveWindowOpen ? 'live' : 'neutral'}
-					mode={statusMode}
-					label=""
-				/>
-			</section>
+					{#if displays.length === 1}
+						<div class="mt-3 rounded-md border border-ready/35 bg-ready-soft p-3">
+							<p class="text-body text-ink">
+								Only one display detected. Use extended display mode to keep the operator screen
+								separate.
+							</p>
+						</div>
+					{/if}
+					<div class="mt-4">
+						<Button
+							variant="primary"
+							onclick={handleMoveOutput}
+							disabled={selectedDisplayId === null || isBusy}
+						>
+							<Icon name="monitor" size={15} />
+							<span>Open on selected display</span>
+						</Button>
+					</div>
+				</section>
+				<section class="ds-card min-w-0 p-4">
+					<h3 class="mb-3 text-title font-semibold text-ink">Output preview</h3>
+					<PreviewFrame
+						slide={projectedSlide}
+						variant="live"
+						mode={outputStore.state.liveWindowOpen ? statusMode : 'closed'}
+						displayLabel={outputStore.state.actualDisplayLabel ??
+							outputStore.state.targetDisplayLabel}
+						label=""
+					/>
+					<div class="mt-3 flex flex-wrap gap-2">
+						<Button
+							variant="neutral"
+							onclick={handleFullscreen}
+							disabled={!outputStore.state.liveWindowOpen || isBusy}
+						>
+							<Icon name={outputStore.state.isFullscreen ? 'minimize' : 'maximize'} size={15} />
+							<span>{outputStore.state.isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
+						</Button>
+						<Button
+							variant={isTestPattern ? 'primary' : 'neutral'}
+							pressed={isTestPattern}
+							onclick={handleTestPattern}
+							disabled={!outputStore.state.liveWindowOpen || isBusy}
+						>
+							<Icon name="sliders" size={15} />
+							<span>{isTestPattern ? 'Stop test pattern' : 'Test pattern'}</span>
+						</Button>
+					</div>
+					{#if isTestPattern}
+						<p class="mt-3 text-body text-ink-muted">
+							Check the projector: all four white edges should be visible, the circle round and the
+							grey steps distinct.
+						</p>
+					{/if}
+				</section>
+			</div>
 		</div>
 	</div>
 </div>
+
+<style>
+	.setup-grid {
+		display: grid;
+		grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+		align-items: start;
+		gap: 16px;
+	}
+	@media (max-width: 880px) {
+		.setup-grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

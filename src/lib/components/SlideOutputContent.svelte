@@ -109,6 +109,9 @@
 		width: 100%;
 		min-width: 0;
 		overflow-wrap: anywhere;
+		font-weight: 450;
+		letter-spacing: normal;
+		text-transform: none;
 	}
 
 	.slide-output-bible p {

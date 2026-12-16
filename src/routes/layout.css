@@ -666,6 +666,8 @@ html[data-shell-theme='light'] {
 
 .ds-display-picker {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	container-type: inline-size;
 	gap: 10px;
 	font-family: var(--font-sans);
 }
@@ -702,6 +704,18 @@ html[data-shell-theme='light'] {
 	font-size: var(--text-label);
 	margin-top: 2px;
 	font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 400px) {
+	.ds-display-picker label {
+		display: grid;
+		grid-template-columns: auto auto minmax(0, 1fr);
+		gap: 8px;
+	}
+	.ds-display-picker .ds-pill {
+		grid-column: 3;
+		justify-self: start;
+	}
 }
 
 /* ── Bible Verse Slide ────────────────────────────────────────────── */

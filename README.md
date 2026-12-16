@@ -22,6 +22,8 @@ PraiseDeck is completely free and open source, with no paid tiers or support obl
 - **Bible Library & Search:** Ships with the public-domain King James Version (66 books, installed on first launch), supports importing OSIS, Zefania, OpenSong, and simple Bible XML files, and provides quick reference search (`John 3`, `John 3:16`, `Jn 3.16`, `Matt 5:1-12`, `Psalm 23`).
 - **Media & Subtitles:** Manage images, video, and audio, attach SRT/WebVTT subtitles, catch missing media in Readiness checks, and relink moved files.
 - **Live Output Window:** Frameless projection window with multi-display targeting, fullscreen with `Escape` recovery, plus `Blank`, `Hide`, `Freeze`, `Logo`, and `Test Pattern` controls. Operator theme changes never leak onto live slides.
+- **Projector check:** Choose **Output Setup → Test pattern**. Check that all four white edges are visible, the centre circle is round, and the grey steps are distinct. The dashed line sits 5% inside each edge. Setup and runner previews show the same chart and logo as the projector.
+- **Song previews:** In Songs, select a saved lyric style and choose Auto, 2 lines or 4 lines. Step through the preview, then use **Add to service** to keep that style and split for this service item. The preview and projector share the same 1280 × 720 text layout.
 - **Stage Display:** Separate confidence monitor window for singers and musicians showing the current slide, next slide, and a live clock.
 - **Rehearsal Mode:** Step through a service order and cues during practice without sending anything to the live projector.
 - **Presenter Notes & Slide Editing:** Markdown reading view with a countdown timer, alongside service-specific slide editing and side-by-side cue and live previews.
@@ -123,4 +125,4 @@ pnpm run package:win:x64
 pnpm run package:linux:x64:appimage
 ```
 
-Merging a synced PR into `main` on `ArmantG/PraiseDeck` automatically runs **Desktop Release Builds** whenever `package.json` has a new version without an existing GitHub Release (building Windows 10/11, legacy Windows 8.1, macOS Apple Silicon, and Linux x64 AppImage installers), or it can be run manually via `workflow_dispatch`.
+Pushing to `main` on `veldscript/PraiseDeck` automatically runs **Desktop Release Builds** whenever `package.json` has a new version without an existing GitHub Release (building Windows 10/11, legacy Windows 8.1, macOS Apple Silicon, and Linux x64 AppImage installers), or it can be run manually via `workflow_dispatch`.

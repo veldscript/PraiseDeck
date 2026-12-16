@@ -10,6 +10,7 @@ import type {
 	SlideGroup,
 	Song,
 	SongSection,
+	SplitMode,
 	Theme
 } from '#lib/types.ts';
 import {
@@ -81,10 +82,12 @@ export function generateItemSlides(item: ServiceItem, themes: Theme[]): Slide[] 
 				'lyrics'
 			);
 			const arrangement = parseArrangement(item.custom_data);
+			const split = parseCustomData(item.custom_data)?.splitMode;
+			const splitMode = split === 2 || split === 4 ? split : 'auto';
 			if (item.song) {
 				return generateSlidesFromSong(
 					{ title: item.song.title, sections: arrangeSections(item.song.sections, arrangement) },
-					'auto',
+					splitMode,
 					lyricTheme
 				);
 			}
@@ -104,7 +107,7 @@ export function generateItemSlides(item: ServiceItem, themes: Theme[]): Slide[] 
 				typeof snapshot.title === 'string' ? snapshot.title : (item.snapshot_title ?? '');
 			return generateSlidesFromSong(
 				{ title, sections: arrangeSections(sections, arrangement) },
-				'auto',
+				splitMode,
 				lyricTheme
 			);
 		}
@@ -563,7 +566,18 @@ class ServiceStore {
 		return created;
 	}
 
-	async addSongToService(song: Song, sequenceOrder?: number) {
+	async addSongToService(
+		song: Song,
+		{
+			sequenceOrder,
+			splitMode = 'auto',
+			themeId = song.preferred_theme_id
+		}: {
+			sequenceOrder?: number;
+			splitMode?: SplitMode;
+			themeId?: string | null;
+		} = {}
+	) {
 		await this.addItem(
 			{
 				item_type: 'song',
@@ -571,7 +585,8 @@ class ServiceStore {
 				library_song_id: song.id,
 				snapshot_title: song.title,
 				snapshot_data: JSON.stringify({ title: song.title, sections: song.sections }),
-				theme_id: song.preferred_theme_id
+				custom_data: splitMode === 'auto' ? null : JSON.stringify({ splitMode }),
+				theme_id: themeId
 			},
 			song
 		);

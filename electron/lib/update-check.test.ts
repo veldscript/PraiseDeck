@@ -19,6 +19,11 @@ const release = (over: Record<string, unknown> = {}) => ({
 	...over
 });
 
+it('accepts releases published under the transferred PraiseDeck repository', () => {
+	const url = 'https://github.com/veldscript/PraiseDeck/releases/tag/v0.1.2';
+	expect(updateFromRelease('0.1.1', release({ tag_name: 'v0.1.2', html_url: url }))?.url).toBe(url);
+});
+
 describe('compareVersions', () => {
 	it('orders numerically', () => {
 		expect(compareVersions('v0.10.0', '0.9.9')).toBeGreaterThan(0);

@@ -1,6 +1,6 @@
 name: Desktop Release Builds
 
-# Runs in the public ArmantG/PraiseDeck repo only. Triggers automatically on push to main
+# Runs in the public veldscript/PraiseDeck repo only. Triggers automatically on push to main
 # when package.json has an unreleased version, or manually via workflow_dispatch.
 on:
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
           tag="v$(node -p "require('./package.json').version")"
           echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
 
-          if [[ "${REPOSITORY}" != "ArmantG/PraiseDeck" ]]; then
+          if [[ "${REPOSITORY}" != "veldscript/PraiseDeck" ]]; then
             echo "should_build=false" >> "${GITHUB_OUTPUT}"
             exit 0
           fi

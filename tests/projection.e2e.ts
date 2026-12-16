@@ -1,4 +1,11 @@
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import {
+	_electron,
+	expect,
+	test,
+	type ElectronApplication,
+	type Locator,
+	type Page
+} from '@playwright/test';
 import electronPath from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -60,6 +67,145 @@ async function project(
 	await live.evaluate(() => document.fonts.ready);
 }
 
+// Measure actual line boxes in stage coordinates, independent of the screen's scale.
+async function layout(stage: Locator) {
+	return stage.evaluate(async (element: HTMLElement) => {
+		await document.fonts.ready;
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		const transform = element.style.transform;
+		element.style.transform = 'none';
+		try {
+			const origin = element.getBoundingClientRect();
+			return [...element.querySelectorAll('.slide-output-copy, footer')].map((node) => {
+				const style = getComputedStyle(node);
+				const range = document.createRange();
+				range.selectNodeContents(node);
+				return {
+					text: node.textContent,
+					font: style.font,
+					size: style.fontSize,
+					lines: [...range.getClientRects()].map((r) => [
+						r.x - origin.x,
+						r.y - origin.y,
+						r.width,
+						r.height
+					])
+				};
+			});
+		} finally {
+			element.style.transform = transform;
+		}
+	});
+}
+
+test('saved lyric style and line split match from song preview through live output', async () => {
+	const lyrics =
+		'How sweet the sound that carries through the valley\nAnd over every hill\nThird line\nFourth line';
+	await operator.evaluate(async (lyrics) => {
+		const api = window.electronAPI;
+		await api.db.songs.create({
+			title: 'Projection parity',
+			raw_lyrics: lyrics,
+			sections: [{ section_type: 'verse', section_label: 'Verse 1', sequence_order: 0, lyrics }]
+		});
+		await api.db.services.create({ name: 'Projection service' });
+		const base = (await api.db.themes.list()).find((t) => t.type === 'lyrics')!;
+		await api.db.themes.create({
+			...base,
+			name: 'Wide lyrics',
+			is_default: 0,
+			font_size: '4.25rem',
+			padding: '96px 120px'
+		});
+	}, lyrics);
+	await operator.reload();
+	await operator
+		.locator('article', { hasText: 'Projection service' })
+		.getByRole('button', { name: 'Open' })
+		.click();
+	await operator.getByRole('link', { name: 'Songs', exact: true }).click();
+	await operator.getByRole('button', { name: /Projection parity/ }).click();
+	await operator
+		.getByRole('combobox', { name: 'Preset', exact: true })
+		.selectOption({ label: 'Wide lyrics' });
+	await operator.getByRole('button', { name: '2 lines' }).click();
+	const preview = await layout(operator.locator('[data-editor-preview] .output-stage'));
+	expect(preview[0].text).toBe(lyrics.split('\n').slice(0, 2).join('\n'));
+	await operator.getByRole('button', { name: 'Next preview slide' }).click();
+	const next = await layout(operator.locator('[data-editor-preview] .output-stage'));
+	expect(next[0].text).toBe('Third line\nFourth line');
+	await operator.getByRole('button', { name: 'Previous preview slide' }).click();
+	await operator.getByRole('button', { name: 'Add to service', exact: true }).click();
+	await operator.getByText('Added Projection parity to the current service.').first().waitFor();
+	await operator.reload();
+	await operator.getByRole('link', { name: 'Service Runner', exact: true }).click();
+	await expect(operator.locator('.ds-preview-frame.is-selected .slide-output-copy')).toHaveText(
+		preview[0].text!
+	);
+	expect(await layout(operator.locator('.ds-preview-frame.is-selected .output-stage'))).toEqual(
+		preview
+	);
+	await operator.getByRole('button', { name: 'Go Live', exact: true }).click();
+	await live.locator('.slide-output-copy').waitFor();
+	expect(await layout(live.locator('.output-stage'))).toEqual(preview);
+	expect(await layout(operator.locator('.ds-preview-frame.is-live .output-stage'))).toEqual(
+		preview
+	);
+	expect(await layout(operator.locator('.runner-output-previews .output-stage').last())).toEqual(
+		next
+	);
+	await operator.getByRole('button', { name: 'Next', exact: true }).click();
+	await expect(live.locator('.slide-output-copy')).toHaveText('Third line\nFourth line');
+	expect(await layout(live.locator('.output-stage'))).toEqual(next);
+	await expect(operator.locator('.ds-service-row.is-live')).toHaveCount(1);
+	await operator.getByRole('button', { name: 'Blank', exact: true }).click();
+	await expect(operator.locator('.ds-service-row.is-live')).toHaveCount(0);
+	await expect(operator.locator('.runner-output-previews')).toContainText('Blank screen');
+});
+
+test('setup preview and projector paint the same test chart and switch cleanly to logo', async () => {
+	await operator.locator('a[href$="/output/setup"]').first().click();
+	await operator.getByRole('button', { name: 'Test pattern', exact: true }).click();
+	const screens = [operator.locator('.ds-preview-frame'), live.locator('.live-stage')];
+	for (const screen of screens) {
+		await expect(screen).toContainText('TEST OUTPUT');
+		const canvas = screen.locator('canvas');
+		await expect(canvas).toBeVisible();
+		await expect
+			.poll(() =>
+				canvas.evaluate((node: HTMLCanvasElement) => {
+					const ctx = node.getContext('2d')!;
+					const pixel = (x: number, y: number) =>
+						Array.from(ctx.getImageData(node.width * x, node.height * y, 1, 1).data);
+					return [pixel(0.3, 0.16), pixel(0.7, 0.16), pixel(0.82, 0.84)];
+				})
+			)
+			.toEqual([
+				[255, 255, 0, 255],
+				[255, 0, 0, 255],
+				[255, 255, 255, 255]
+			]);
+	}
+
+	await operator.evaluate(() => window.electronAPI.output.setMode('logo'));
+	for (const screen of screens) {
+		await expect(screen).toHaveText('PraiseDeck');
+		await expect(screen.locator('svg')).toBeVisible();
+		await expect
+			.poll(() =>
+				screen.locator('canvas').evaluate((node: HTMLCanvasElement) => {
+					const [r, , b, a] = node
+						.getContext('2d')!
+						.getImageData(node.width * 0.3, node.height * 0.16, 1, 1).data;
+					return a === 255 && b > r;
+				})
+			)
+			.toBe(true);
+	}
+	await project('Grace and peace');
+	for (const screen of screens) await expect(screen.locator('canvas')).toHaveCount(0);
+});
+
 test('the operator theme persists independently of the live slide', async () => {
 	const themePicker = operator.getByRole('combobox', { name: 'App theme' });
 	const shell = operator.locator('[data-operator-theme]');
@@ -118,6 +264,7 @@ test('all bundled font choices fit long text after switching slides', async () =
 });
 
 test('long scripture and its reference both fit the safe area', async () => {
+	await operator.locator('a[href$="/output/setup"]').first().click();
 	await operator.evaluate(async () => {
 		const theme = (await window.electronAPI.db.themes.list()).find((t) => t.type === 'bible')!;
 		await window.electronAPI.output.goLive({
@@ -146,6 +293,10 @@ test('long scripture and its reference both fit the safe area', async () => {
 			})
 		)
 		.toBe(true);
+	const preview = await layout(operator.locator('.ds-preview-frame .output-stage'));
+	expect(preview).toHaveLength(2);
+	expect(preview[1].size).toBe('28px');
+	expect(await layout(live.locator('.output-stage'))).toEqual(preview);
 });
 
 test('editor actions stay inside a 900-pixel window', async () => {
@@ -187,7 +338,10 @@ test('saved Inter styles use the bundled font', async () => {
 });
 
 test('text placement is independent of output window size', async () => {
+	await operator.locator('a[href$="/output/setup"]').first().click();
 	await project('Grace and peace', '18vh 88px 36vh');
+	const preview = await layout(operator.locator('.ds-preview-frame .output-stage'));
+	expect(preview[0].text).toBe('Grace and peace');
 	const positions: string[] = [];
 	for (const [width, height] of [
 		[640, 360],
@@ -202,6 +356,7 @@ test('text placement is independent of output window size', async () => {
 			{ width, height }
 		);
 		await live.waitForFunction((target) => innerHeight === target, height);
+		expect(await layout(live.locator('.output-stage'))).toEqual(preview);
 		positions.push(
 			await live.locator('.slide-output-text').evaluate((el) => getComputedStyle(el).padding)
 		);

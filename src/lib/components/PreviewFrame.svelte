@@ -1,5 +1,5 @@
 <script lang="ts">
-	import BrandMark from '#lib/components/BrandMark.svelte';
+	import OutputCard from '#lib/components/OutputCard.svelte';
 	import OutputStage from '#lib/components/OutputStage.svelte';
 	import SlideOutputContent from '#lib/components/SlideOutputContent.svelte';
 	import type { OutputMode, Slide } from '#lib/types.ts';
@@ -12,7 +12,8 @@
 		slide?: Slide | null;
 		label?: string;
 		variant?: 'live' | 'selected' | 'next' | 'neutral';
-		mode?: OutputMode;
+		mode?: OutputMode | 'closed';
+		displayLabel?: string | null;
 		showTextFit?: boolean;
 	}
 
@@ -21,6 +22,7 @@
 		label,
 		variant = 'neutral',
 		mode = 'live',
+		displayLabel,
 		showTextFit = false
 	}: Props = $props();
 
@@ -34,14 +36,17 @@
 			: null
 	);
 
+	const broadcasting = $derived(variant === 'live' && mode === 'live');
 	const frameClass = $derived(
-		variant === 'live' ? 'is-live' : variant === 'selected' ? 'is-selected' : ''
+		broadcasting ? 'is-live' : variant === 'selected' ? 'is-selected' : ''
 	);
 
 	const labelText = $derived(
 		label ??
 			(variant === 'live'
-				? 'LIVE'
+				? broadcasting
+					? 'LIVE'
+					: 'OUTPUT'
 				: variant === 'selected'
 					? 'SELECTED'
 					: variant === 'next'
@@ -65,40 +70,49 @@
 				class={[
 					'inline-flex items-center gap-1.5 text-label font-bold tracking-wide uppercase',
 					{
-						'text-live': variant === 'live',
+						'text-live': broadcasting,
 						'text-primary': variant === 'selected',
-						'text-ink-muted': variant === 'next' || variant === 'neutral'
+						'text-ink-muted': !broadcasting && variant !== 'selected'
 					}
 				]}
 			>
-				{#if variant === 'live' && mode === 'live'}
+				{#if broadcasting}
 					<span class="ds-live-dot is-pulsing" aria-hidden="true"></span>
 				{/if}
 				<span>{labelText}</span>
 			</span>
 			{#if modeTag}
-				<span class="ds-pill">{modeTag}</span>
+				<span
+					class={[
+						'ds-pill',
+						{
+							'tone-ready': mode === 'freeze' || mode === 'test-pattern',
+							'tone-danger': mode === 'closed'
+						}
+					]}
+				>
+					{modeTag}
+				</span>
+			{:else if labelText && slide?.sectionLabel}
+				<span class="truncate text-label text-ink-muted">{slide.sectionLabel}</span>
 			{/if}
 		</div>
 	{/if}
 	<div class="ds-preview-frame {frameClass}" style="width: 100%;">
-		{#if mode === 'hidden' || mode === 'blank'}
+		{#if mode === 'hidden' || mode === 'blank' || mode === 'closed'}
 			<div class="text-center text-label opacity-80">
-				{#if mode === 'blank'}
+				{#if mode === 'closed'}
+					Output closed
+				{:else if mode === 'blank'}
 					Blank screen
 				{:else}
 					Output hidden
 				{/if}
 			</div>
-		{:else if mode === 'logo'}
-			<div class="grid place-items-center gap-2 text-center" style="color: #f8f5f1;">
-				<BrandMark size="lg" />
-				<div style="font-size: 0.9rem; font-weight: 750; letter-spacing: 0;">PraiseDeck</div>
-			</div>
-		{:else if mode === 'test-pattern'}
-			<div class="text-center" style="color: #fff;">
-				<div style="font-size: 1.5rem; font-weight: 700;">TEST OUTPUT</div>
-			</div>
+		{:else if mode === 'logo' || mode === 'test-pattern'}
+			<OutputCard {mode} {displayLabel} />
+		{:else if !slide && variant === 'next'}
+			<span class="text-label opacity-80">No next slide</span>
 		{:else}
 			<OutputStage>
 				<SlideOutputContent
